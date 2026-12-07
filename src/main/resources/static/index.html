@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LUCID / VerpackG Packaging System</title>
+    <style>
+        :root {
+            --bg: #f8f7f5;
+            --card: #ffffff;
+            --text: #1f1f1f;
+            --muted: #6b6b6b;
+            --accent: #2c2420;
+            --gold: #b08d57;
+            --border: #e5e0d8;
+        }
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { margin: 0; padding: 32px 20px; background: var(--bg); color: var(--text); }
+        .container { max-width: 1050px; margin: 0 auto; }
+        header { margin-bottom: 28px; border-bottom: 1px solid var(--border); padding-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+        h1 { margin: 0 0 6px 0; font-size: 23px; font-weight: 600; color: var(--accent); }
+        p.subtitle { margin: 0; color: var(--muted); font-size: 14px; }
+        .lang-switcher { display: flex; gap: 6px; }
+        .lang-btn { width: auto; padding: 6px 12px; font-size: 12px; font-weight: 600; background: transparent; color: var(--accent); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+        .lang-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 20px; margin-bottom: 24px; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 20px; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }
+        h2 { margin: 0 0 14px 0; font-size: 16px; color: var(--accent); border-left: 3px solid var(--gold); padding-left: 10px; }
+        label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+        input, select { width: 100%; padding: 9px 11px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+        button { width: 100%; padding: 10px 14px; background: var(--accent); color: #fff; border: none; border-radius: 6px; font-size: 14px; font-weight: 500; cursor: pointer; }
+        button:hover { opacity: 0.92; }
+        button.secondary { background: var(--gold); }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+        th { font-size: 12px; color: var(--muted); text-transform: uppercase; }
+        .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 12px; background: #f0ece4; color: var(--accent); font-weight: 500; }
+        .status { margin-top: 10px; font-size: 13px; color: #2e6f40; min-height: 18px; }
+        .status.error { color: #b42318; }
+        .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div>
+            <h1 id="t_title">System Ewidencji i Raportowania Masy Opakowań (LUCID / VerpackG)</h1>
+            <p class="subtitle" id="t_subtitle">Reaktywny moduł ewidencji frakcji materiałowych, mapowania SKU oraz generowania raportów PDF</p>
+        </div>
+        <div class="lang-switcher">
+            <button class="lang-btn active" id="btn-pl" onclick="setLang('pl')">PL</button>
+            <button class="lang-btn" id="btn-de" onclick="setLang('de')">DE</button>
+            <button class="lang-btn" id="btn-en" onclick="setLang('en')">EN</button>
+        </div>
+    </header>
+
+    <div class="grid">
+        <div class="card">
+            <h2 id="t_card1_title">1. Nowy komponent opakowania</h2>
+            <label id="t_lbl_name">Nazwa opakowania</label>
+            <input type="text" id="compName" placeholder="np. Torebka na kawę 250g">
+            <label id="t_lbl_fraction">Frakcja materiałowa</label>
+            <select id="compMaterial">
+                <option value="PAPIER" id="opt_paper">Papier / Karton (PPK)</option>
+                <option value="PLASTIK" id="opt_plastic">Tworzywa sztuczne (Plastik)</option>
+                <option value="SZKLO" id="opt_glass">Szkło</option>
+                <option value="METAL" id="opt_metal">Metal (Aluminium / Stal)</option>
+            </select>
+            <label id="t_lbl_weight">Waga jednostkowa [g]</label>
+            <input type="number" id="compWeight" step="0.01" min="0.01" placeholder="np. 14.5">
+            <button id="t_btn_save" onclick="addComponent()">Zapisz komponent</button>
+            <div class="status" id="compStatus"></div>
+        </div>
+
+        <div class="card">
+            <h2 id="t_card2_title">2. Przypisz opakowanie do SKU</h2>
+            <label id="t_lbl_sku">Identyfikator produktu (SKU)</label>
+            <input type="text" id="skuInput" placeholder="np. ZYMLR-WB-250">
+            <label id="t_lbl_comp">Komponent opakowania</label>
+            <select id="componentSelect"></select>
+            <label id="t_lbl_qty">Liczba sztuk na 1 produkt</label>
+            <input type="number" id="skuQty" value="1" min="1">
+            <button id="t_btn_assign" onclick="assignComponent()">Przypisz do produktu</button>
+            <div class="status" id="assignStatus"></div>
+        </div>
+
+        <div class="card">
+            <h2 id="t_card3_title">3. Raport PDF (WooCommerce / LUCID)</h2>
+            <div class="row-2">
+                <div>
+                    <label id="t_lbl_after">Data od (opcjonalnie)</label>
+                    <input type="date" id="dateAfter">
+                </div>
+                <div>
+                    <label id="t_lbl_before">Data do (opcjonalnie)</label>
+                    <input type="date" id="dateBefore">
+                </div>
+            </div>
+            <button class="secondary" id="t_btn_woo" onclick="downloadWooReport()">Pobierz raport PDF z WooCommerce</button>
+            <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;">
+            <label id="t_lbl_manual">Lub testowy koszyk (SKU + ilość)</label>
+            <div class="row-2">
+                <input type="text" id="manualSku" placeholder="SKU np. ZYMLR-WB-250">
+                <input type="number" id="manualQty" value="1" min="1">
+            </div>
+            <button id="t_btn_manual" onclick="downloadManualReport()">Generuj raport PDF dla SKU</button>
+            <div class="status" id="reportStatus"></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2 id="t_table_title">Baza komponentów opakowaniowych</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th id="t_th_name">Nazwa komponentu</th>
+                    <th id="t_th_fraction">Frakcja</th>
+                    <th id="t_th_weight">Waga [g]</th>
+                </tr>
+            </thead>
+            <tbody id="componentsTable"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const i18n = {
+        pl: {
+            title: "System Ewidencji i Raportowania Masy Opakowań (LUCID / VerpackG)",
+            subtitle: "Reaktywny moduł ewidencji frakcji materiałowych, mapowania SKU oraz generowania raportów PDF",
+            card1_title: "1. Nowy komponent opakowania",
+            lbl_name: "Nazwa opakowania",
+            ph_name: "np. Torebka na kawę 250g",
+            lbl_fraction: "Frakcja materiałowa",
+            opt_paper: "Papier / Karton (PPK)",
+            opt_plastic: "Tworzywa sztuczne (Plastik)",
+            opt_glass: "Szkło",
+            opt_metal: "Metal (Aluminium / Stal)",
+            lbl_weight: "Waga jednostkowa [g]",
+            ph_weight: "np. 14.5",
+            btn_save: "Zapisz komponent",
+            card2_title: "2. Przypisz opakowanie do SKU",
+            lbl_sku: "Identyfikator produktu (SKU)",
+            ph_sku: "np. ZYMLR-WB-250",
+            lbl_comp: "Komponent opakowania",
+            lbl_qty: "Liczba sztuk na 1 produkt",
+            btn_assign: "Przypisz do produktu",
+            card3_title: "3. Raport PDF (WooCommerce / LUCID)",
+            lbl_after: "Data od (opcjonalnie)",
+            lbl_before: "Data do (opcjonalnie)",
+            btn_woo: "Pobierz raport PDF z WooCommerce",
+            lbl_manual: "Lub testowy koszyk (SKU + ilość)",
+            ph_manual_sku: "SKU np. ZYMLR-WB-250",
+            btn_manual: "Generuj raport PDF dla SKU",
+            table_title: "Baza komponentów opakowaniowych",
+            th_name: "Nazwa komponentu",
+            th_fraction: "Frakcja",
+            th_weight: "Waga [g]",
+            msg_added: "Dodano komponent.",
+            msg_val_err: "Błąd walidacji",
+            msg_assigned: "Przypisano opakowanie do ",
+            msg_assign_err: "Nie udało się zapisać przypisania.",
+            msg_no_sku: "Podaj identyfikator SKU.",
+            msg_pdf_ok: "Wygenerowano raport PDF.",
+            msg_pdf_err: "Błąd generowania raportu.",
+            materials: {
+                PAPIER: "Papier / Karton (PPK)",
+                PAPER: "Papier / Karton (PPK)",
+                PLASTIK: "Tworzywa sztuczne",
+                PLASTIC: "Tworzywa sztuczne",
+                SZKLO: "Szkło",
+                GLASS: "Szkło",
+                METAL: "Metal"
+            },
+            presets: {
+                "Doypack 250g": "Torebka Doypack 250g",
+                "Versandkarton / Karton wysyłkowy": "Karton wysyłkowy",
+                "SizzlePak / Wypełniacz papierowy": "Wypełniacz papierowy SizzlePak",
+                "Glasgefäß / Słoik szklany": "Słoik szklany"
+            }
+        },
+        de: {
+            title: "Verpackungsmengen-Erfassung und Berichtswesen (LUCID / VerpackG)",
+            subtitle: "Reaktives Modul zur Erfassung von Materialfraktionen, SKU-Zuordnung und PDF-Berichterstellung",
+            card1_title: "1. Neue Verpackungskomponente",
+            lbl_name: "Bezeichnung der Verpackung",
+            ph_name: "z. B. Kaffeebeutel 250g",
+            lbl_fraction: "Materialfraktion",
+            opt_paper: "Papier, Pappe, Karton (PPK)",
+            opt_plastic: "Kunststoffe (Plastik)",
+            opt_glass: "Glas",
+            opt_metal: "Metalle (Aluminium / Weißblech)",
+            lbl_weight: "Einzelgewicht [g]",
+            ph_weight: "z. B. 14.5",
+            btn_save: "Komponente speichern",
+            card2_title: "2. Verpackung einer SKU zuordnen",
+            lbl_sku: "Produktkennung (SKU)",
+            ph_sku: "z. B. ZYMLR-WB-250",
+            lbl_comp: "Verpackungskomponente",
+            lbl_qty: "Stückzahl pro Produkt",
+            btn_assign: "Dem Produkt zuordnen",
+            card3_title: "3. PDF-Bericht (WooCommerce / LUCID)",
+            lbl_after: "Datum von (optional)",
+            lbl_before: "Datum bis (optional)",
+            btn_woo: "PDF-Bericht aus WooCommerce laden",
+            lbl_manual: "Oder Test-Warenkorb (SKU + Menge)",
+            ph_manual_sku: "SKU z. B. ZYMLR-WB-250",
+            btn_manual: "PDF-Bericht für SKU erstellen",
+            table_title: "Datenbank der Verpackungskomponenten",
+            th_name: "Komponentenname",
+            th_fraction: "Fraktion",
+            th_weight: "Gewicht [g]",
+            msg_added: "Komponente hinzugefügt.",
+            msg_val_err: "Validierungsfehler",
+            msg_assigned: "Verpackung zugeordnet zu ",
+            msg_assign_err: "Zuordnung konnte nicht gespeichert werden.",
+            msg_no_sku: "Bitte SKU-Kennung eingeben.",
+            msg_pdf_ok: "PDF-Bericht wurde erstellt.",
+            msg_pdf_err: "Fehler bei der Berichterstellung.",
+            materials: {
+                PAPIER: "Papier, Pappe, Karton (PPK)",
+                PAPER: "Papier, Pappe, Karton (PPK)",
+                PLASTIK: "Kunststoffe",
+                PLASTIC: "Kunststoffe",
+                SZKLO: "Glas",
+                GLASS: "Glas",
+                METAL: "Metalle"
+            },
+            presets: {
+                "Doypack 250g": "Standbodenbeutel (Doypack) 250g",
+                "Versandkarton / Karton wysyłkowy": "Versandkarton",
+                "SizzlePak / Wypełniacz papierowy": "Papier-Füllmaterial (SizzlePak)",
+                "Glasgefäß / Słoik szklany": "Glasgefäß"
+            }
+        },
+        en: {
+            title: "Packaging Mass Recording & Reporting System (LUCID / VerpackG)",
+            subtitle: "Reactive module for material fraction tracking, SKU mapping and automated PDF reporting",
+            card1_title: "1. New Packaging Component",
+            lbl_name: "Packaging Name",
+            ph_name: "e.g. Coffee pouch 250g",
+            lbl_fraction: "Material Fraction",
+            opt_paper: "Paper / Cardboard (PPK)",
+            opt_plastic: "Plastics",
+            opt_glass: "Glass",
+            opt_metal: "Metals (Aluminum / Steel)",
+            lbl_weight: "Unit Weight [g]",
+            ph_weight: "e.g. 14.5",
+            btn_save: "Save Component",
+            card2_title: "2. Assign Packaging to SKU",
+            lbl_sku: "Product Identifier (SKU)",
+            ph_sku: "e.g. ZYMLR-WB-250",
+            lbl_comp: "Packaging Component",
+            lbl_qty: "Quantity per 1 product",
+            btn_assign: "Assign to Product",
+            card3_title: "3. PDF Report (WooCommerce / LUCID)",
+            lbl_after: "Date from (optional)",
+            lbl_before: "Date to (optional)",
+            btn_woo: "Download PDF Report from WooCommerce",
+            lbl_manual: "Or test basket (SKU + quantity)",
+            ph_manual_sku: "SKU e.g. ZYMLR-WB-250",
+            btn_manual: "Generate PDF Report for SKU",
+            table_title: "Packaging Components Database",
+            th_name: "Component Name",
+            th_fraction: "Fraction",
+            th_weight: "Weight [g]",
+            msg_added: "Component added.",
+            msg_val_err: "Validation error",
+            msg_assigned: "Packaging assigned to ",
+            msg_assign_err: "Failed to save assignment.",
+            msg_no_sku: "Please enter a SKU identifier.",
+            msg_pdf_ok: "PDF report generated.",
+            msg_pdf_err: "Error generating report.",
+            materials: {
+                PAPIER: "Paper / Cardboard (PPK)",
+                PAPER: "Paper / Cardboard (PPK)",
+                PLASTIK: "Plastics",
+                PLASTIC: "Plastics",
+                SZKLO: "Glass",
+                GLASS: "Glass",
+                METAL: "Metals"
+            },
+            presets: {
+                "Doypack 250g": "Stand-up Pouch (Doypack) 250g",
+                "Versandkarton / Karton wysyłkowy": "Shipping Carton Box",
+                "SizzlePak / Wypełniacz papierowy": "Paper Crinkle Fill (SizzlePak)",
+                "Glasgefäß / Słoik szklany": "Glass Jar"
+            }
+        }
+    };
+
+    let currentLang = localStorage.getItem('lucid_lang') || 'pl';
+    let cachedComponents = [];
+
+    function translateName(rawName) {
+        const map = i18n[currentLang].presets || {};
+        return map[rawName] || rawName;
+    }
+
+    function translateMaterial(rawMat) {
+        if (!rawMat) return '';
+        const key = rawMat.trim().toUpperCase();
+        return (i18n[currentLang].materials || {})[key] || rawMat;
+    }
+
+    function renderComponents() {
+        const tbody = document.getElementById('componentsTable');
+        const select = document.getElementById('componentSelect');
+        tbody.innerHTML = '';
+        select.innerHTML = '';
+
+        cachedComponents.forEach(c => {
+            const displayName = translateName(c.name);
+            const displayMat = translateMaterial(c.materialType);
+            tbody.innerHTML += `<tr>
+                <td>${c.id}</td>
+                <td>${displayName}</td>
+                <td><span class="badge">${displayMat}</span></td>
+                <td>${c.weightInGrams.toFixed(2)} g</td>
+            </tr>`;
+            select.innerHTML += `<option value="${c.id}">#${c.id} – ${displayName} (${c.weightInGrams} g)</option>`;
+        });
+    }
+
+    function setLang(lang) {
+        currentLang = lang;
+        localStorage.setItem('lucid_lang', lang);
+        document.documentElement.lang = lang;
+
+        ['pl', 'de', 'en'].forEach(l => {
+            document.getElementById('btn-' + l).classList.toggle('active', l === lang);
+        });
+
+        const t = i18n[lang];
+        document.getElementById('t_title').textContent = t.title;
+        document.getElementById('t_subtitle').textContent = t.subtitle;
+        document.getElementById('t_card1_title').textContent = t.card1_title;
+        document.getElementById('t_lbl_name').textContent = t.lbl_name;
+        document.getElementById('compName').placeholder = t.ph_name;
+        document.getElementById('t_lbl_fraction').textContent = t.lbl_fraction;
+        document.getElementById('opt_paper').textContent = t.opt_paper;
+        document.getElementById('opt_plastic').textContent = t.opt_plastic;
+        document.getElementById('opt_glass').textContent = t.opt_glass;
+        document.getElementById('opt_metal').textContent = t.opt_metal;
+        document.getElementById('t_lbl_weight').textContent = t.lbl_weight;
+        document.getElementById('compWeight').placeholder = t.ph_weight;
+        document.getElementById('t_btn_save').textContent = t.btn_save;
+        document.getElementById('t_card2_title').textContent = t.card2_title;
+        document.getElementById('t_lbl_sku').textContent = t.lbl_sku;
+        document.getElementById('skuInput').placeholder = t.ph_sku;
+        document.getElementById('t_lbl_comp').textContent = t.lbl_comp;
+        document.getElementById('t_lbl_qty').textContent = t.lbl_qty;
+        document.getElementById('t_btn_assign').textContent = t.btn_assign;
+        document.getElementById('t_card3_title').textContent = t.card3_title;
+        document.getElementById('t_lbl_after').textContent = t.lbl_after;
+        document.getElementById('t_lbl_before').textContent = t.lbl_before;
+        document.getElementById('t_btn_woo').textContent = t.btn_woo;
+        document.getElementById('t_lbl_manual').textContent = t.lbl_manual;
+        document.getElementById('manualSku').placeholder = t.ph_manual_sku;
+        document.getElementById('t_btn_manual').textContent = t.btn_manual;
+        document.getElementById('t_table_title').textContent = t.table_title;
+        document.getElementById('t_th_name').textContent = t.th_name;
+        document.getElementById('t_th_fraction').textContent = t.th_fraction;
+        document.getElementById('t_th_weight').textContent = t.th_weight;
+
+        renderComponents();
+    }
+
+    async function loadComponents() {
+        const res = await fetch('/api/packaging/components');
+        cachedComponents = await res.json();
+        renderComponents();
+    }
+
+    async function addComponent() {
+        const t = i18n[currentLang];
+        const status = document.getElementById('compStatus');
+        status.className = 'status';
+        const payload = {
+            name: document.getElementById('compName').value,
+            materialType: document.getElementById('compMaterial').value,
+            weightInGrams: parseFloat(document.getElementById('compWeight').value)
+        };
+        const res = await fetch('/api/packaging/components', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+            status.textContent = t.msg_added;
+            document.getElementById('compName').value = '';
+            document.getElementById('compWeight').value = '';
+            loadComponents();
+        } else {
+            const err = await res.json();
+            status.className = 'status error';
+            status.textContent = (err.errors || [t.msg_val_err]).join(', ');
+        }
+    }
+
+    async function assignComponent() {
+        const t = i18n[currentLang];
+        const status = document.getElementById('assignStatus');
+        status.className = 'status';
+        const payload = {
+            productIdentifier: document.getElementById('skuInput').value,
+            componentId: parseInt(document.getElementById('componentSelect').value, 10),
+            quantity: parseInt(document.getElementById('skuQty').value, 10)
+        };
+        const res = await fetch('/api/packaging/products/assign', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+            status.textContent = t.msg_assigned + payload.productIdentifier;
+        } else {
+            status.className = 'status error';
+            status.textContent = t.msg_assign_err;
+        }
+    }
+
+    function downloadWooReport() {
+        const after = document.getElementById('dateAfter').value;
+        const before = document.getElementById('dateBefore').value;
+        const params = new URLSearchParams();
+        if (after) params.append('after', after + 'T00:00:00Z');
+        if (before) params.append('before', before + 'T23:59:59Z');
+        params.append('lang', currentLang);
+        window.open('/api/packaging/report/woocommerce-pdf?' + params.toString(), '_blank');
+    }
+
+    async function downloadManualReport() {
+        const t = i18n[currentLang];
+        const status = document.getElementById('reportStatus');
+        status.className = 'status';
+        const sku = document.getElementById('manualSku').value.trim();
+        const qty = parseInt(document.getElementById('manualQty').value, 10);
+        if (!sku) {
+            status.className = 'status error';
+            status.textContent = t.msg_no_sku;
+            return;
+        }
+        const res = await fetch('/api/packaging/report/pdf?lang=' + encodeURIComponent(currentLang), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: [{ productIdentifier: sku, quantity: qty }] })
+        });
+        if (res.ok) {
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'raport-lucid-' + sku + '-' + currentLang + '.pdf';
+            a.click();
+            status.textContent = t.msg_pdf_ok;
+        } else {
+            status.className = 'status error';
+            status.textContent = t.msg_pdf_err;
+        }
+    }
+
+    setLang(currentLang);
+    loadComponents();
+</script>
+</body>
+</html>
