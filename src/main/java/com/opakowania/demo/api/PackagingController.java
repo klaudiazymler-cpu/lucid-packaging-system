@@ -210,14 +210,44 @@ public class PackagingController {
             @RequestParam(required = false) String before,
             @RequestParam(defaultValue = "de") String lang
     ) {
-        return wooCommerceClientService.fetchCompletedOrderItems(after, before)
+        return wooCommerceClientService.fetchCompletedOrders(after, before)
+                .flatMap(wcOrder -> {
+                    List<CalculateProductsRequest.ProductItem> singleOrderItems = (wcOrder.lineItems() == null ? List.<WooCommerceOrder.LineItem>of() : wcOrder.lineItems())
+                            .stream()
+                            .filter(li -> li.sku() != null && !li.sku().isBlank() && li.quantity() > 0)
+                            .map(li -> new CalculateProductsRequest.ProductItem(li.sku().trim(), li.quantity()))
+                            .toList();
+                    if (singleOrderItems.isEmpty()) {
+                        return Mono.empty();
+                    }
+                    return createOrderFromProducts(singleOrderItems)
+                            .map(either -> Map.entry(singleOrderItems, either));
+                })
                 .collectList()
-                .flatMap(orderItems -> {
-                    if (orderItems.isEmpty()) {
-                        return Mono.just(ResponseEntity.noContent().build());
+                .map(results -> {
+                    if (results.isEmpty()) {
+                        return ResponseEntity.noContent().build();
+                    }
+                    var firstError = results.stream().filter(e -> e.getValue().isLeft()).findFirst();
+                    if (firstError.isPresent()) {
+                        return ResponseEntity.badRequest().build();
                     }
 
-                    Map<String, Integer> aggregatedQuantities = orderItems.stream()
+                    List<Order> domainOrders = results.stream().map(e -> e.getValue().get()).toList();
+                    Map<MaterialType, Double> weightByMaterial = PackagingCalculator.aggregateOrdersPackaging(domainOrders);
+
+                    Map<String, Double> formattedWeights = weightByMaterial.entrySet().stream()
+                            .collect(Collectors.toMap(
+                                    e -> e.getKey().getClass().getSimpleName(),
+                                    Map.Entry::getValue
+                            ));
+
+                    double totalWeight = formattedWeights.values().stream()
+                            .mapToDouble(Double::doubleValue)
+                            .sum();
+
+                    Map<String, Integer> aggregatedQuantities = results.stream()
+                            .flatMap(e -> e.getKey().stream())
                             .collect(Collectors.groupingBy(
                                     CalculateProductsRequest.ProductItem::productIdentifier,
                                     Collectors.summingInt(CalculateProductsRequest.ProductItem::quantity)
@@ -227,36 +257,18 @@ public class PackagingController {
                             .map(e -> new CalculateProductsRequest.ProductItem(e.getKey(), e.getValue()))
                             .toList();
 
-                    return createOrderFromProducts(consolidatedItems)
-                            .map(orderEither -> orderEither.fold(
-                                    err -> ResponseEntity.badRequest().build(),
-                                    order -> {
-                                        Map<MaterialType, Double> weightByMaterial = PackagingCalculator.calculateOrderPackaging(order);
+                    byte[] pdfBytes = pdfReportService.generatePackagingReport(
+                            "WC-REPORT",
+                            consolidatedItems,
+                            formattedWeights,
+                            totalWeight,
+                            lang
+                    );
 
-                                        Map<String, Double> formattedWeights = weightByMaterial.entrySet().stream()
-                                                .collect(Collectors.toMap(
-                                                        e -> e.getKey().getClass().getSimpleName(),
-                                                        Map.Entry::getValue
-                                                ));
-
-                                        double totalWeight = formattedWeights.values().stream()
-                                                .mapToDouble(Double::doubleValue)
-                                                .sum();
-
-                                        byte[] pdfBytes = pdfReportService.generatePackagingReport(
-                                                "WC-REPORT",
-                                                consolidatedItems,
-                                                formattedWeights,
-                                                totalWeight,
-                                                lang
-                                        );
-
-                                        return ResponseEntity.ok()
-                                                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=raport-woocommerce.pdf")
-                                                .contentType(MediaType.APPLICATION_PDF)
-                                                .body(pdfBytes);
-                                    }
-                            ));
+                    return ResponseEntity.ok()
+                            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=raport-woocommerce.pdf")
+                            .contentType(MediaType.APPLICATION_PDF)
+                            .body(pdfBytes);
                 });
     }
 
