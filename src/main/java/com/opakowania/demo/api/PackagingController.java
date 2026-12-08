@@ -23,6 +23,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -288,7 +289,11 @@ public class PackagingController {
                     if (firstError.isPresent()) {
                         return Either.left(firstError.get().getLeft());
                     }
-                    List<OrderItem> orderItems = itemResults.stream().map(Either::get).toList();
+                    List<OrderItem> orderItems = new ArrayList<>(itemResults.stream().map(Either::get).toList());
+                    List<PackagingComponent> shippingBoxes = PackagingCalculator.selectShippingBoxes(orderItems);
+                    if (!shippingBoxes.isEmpty()) {
+                        OrderItem.create("SHIPPING-BOX", 1, shippingBoxes).peek(orderItems::add);
+                    }
                     return Order.create(UUID.randomUUID().toString(), Instant.now(), orderItems);
                 });
     }
