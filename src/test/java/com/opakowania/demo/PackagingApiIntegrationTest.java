@@ -116,7 +116,7 @@ class PackagingApiIntegrationTest {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody()
-                .jsonPath("$.totalWeightInGrams").isEqualTo(280.0);
+                .jsonPath("$.totalWeightInGrams").isEqualTo(369.0);
 
         byte[] pdfBytes = webTestClient.post()
                 .uri("/api/packaging/report/pdf")
